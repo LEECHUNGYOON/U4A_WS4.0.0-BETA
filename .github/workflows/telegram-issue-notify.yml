@@ -1,11 +1,13 @@
 # 새 이슈가 열리면 텔레그램으로 알림을 보낸다.
 # 만든 날: 2026-12-11 / 요청: 사용자(LEECHUNGYOON) / 작성: Claude
+# 2026-12-11 수정: 메시지에 "본문 앞 200자" 추가 (사용자 지시: 제목, 작성자, 본문 앞 200자)
 # 저장 위치(저장소 안): .github/workflows/telegram-issue-notify.yml
 # 필요한 Secrets(저장소 Settings → Secrets and variables → Actions):
 #   TELEGRAM_BOT_TOKEN  = 텔레그램 봇 토큰 (사용자가 직접 입력. 채팅에 붙여넣지 말 것)
-#   TELEGRAM_CHAT_ID    = 알림 받을 채팅 번호
-# 주의: 이슈 제목은 외부 사람이 쓴 글이므로 명령어에 직접 끼워 넣지 않고
+#   TELEGRAM_CHAT_ID    = 알림 받을 채팅(채널) 번호
+# 주의: 이슈 제목/본문은 외부 사람이 쓴 글이므로 명령어에 직접 끼워 넣지 않고
 #       환경변수로만 전달한다(명령어 주입 방지).
+# 본문 글자 수 바꾸려면 아래 BODY_LIMIT 값만 고친다.
 
 name: Telegram issue notify
 
@@ -23,10 +25,26 @@ jobs:
           CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
           ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
           ISSUE_URL: ${{ github.event.issue.html_url }}
+          BODY_LIMIT: "200"
         run: |
-          TEXT=$(printf '새 이슈 #%s\n%s\n작성자: %s\n%s' "$ISSUE_NUMBER" "$ISSUE_TITLE" "$ISSUE_AUTHOR" "$ISSUE_URL")
+          # 한글이 중간에 잘리지 않도록 python 으로 글자 단위로 자른다
+          TEXT=$(python3 - <<'PY'
+          import os
+          limit = int(os.environ["BODY_LIMIT"])
+          body = (os.environ.get("ISSUE_BODY") or "").replace("\r", "").strip()
+          short = body[:limit] + ("…" if len(body) > limit else "")
+          print(
+              "새 이슈 #" + os.environ["ISSUE_NUMBER"] + "\n"
+              + "제목: " + os.environ["ISSUE_TITLE"] + "\n"
+              + "작성자: " + os.environ["ISSUE_AUTHOR"] + "\n\n"
+              + (short if short else "(본문 없음)") + "\n\n"
+              + os.environ["ISSUE_URL"]
+          )
+          PY
+          )
           curl -sS --fail -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
             --data-urlencode "chat_id=${CHAT_ID}" \
             --data-urlencode "text=${TEXT}"
