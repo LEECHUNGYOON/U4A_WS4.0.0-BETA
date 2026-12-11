@@ -1,0 +1,32 @@
+# 새 이슈가 열리면 텔레그램으로 알림을 보낸다.
+# 만든 날: 2026-12-11 / 요청: 사용자(LEECHUNGYOON) / 작성: Claude
+# 저장 위치(저장소 안): .github/workflows/telegram-issue-notify.yml
+# 필요한 Secrets(저장소 Settings → Secrets and variables → Actions):
+#   TELEGRAM_BOT_TOKEN  = 텔레그램 봇 토큰 (사용자가 직접 입력. 채팅에 붙여넣지 말 것)
+#   TELEGRAM_CHAT_ID    = 알림 받을 채팅 번호
+# 주의: 이슈 제목은 외부 사람이 쓴 글이므로 명령어에 직접 끼워 넣지 않고
+#       환경변수로만 전달한다(명령어 주입 방지).
+
+name: Telegram issue notify
+
+on:
+  issues:
+    types: [opened]
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send Telegram message
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
+          ISSUE_URL: ${{ github.event.issue.html_url }}
+        run: |
+          TEXT=$(printf '새 이슈 #%s\n%s\n작성자: %s\n%s' "$ISSUE_NUMBER" "$ISSUE_TITLE" "$ISSUE_AUTHOR" "$ISSUE_URL")
+          curl -sS --fail -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${CHAT_ID}" \
+            --data-urlencode "text=${TEXT}"
